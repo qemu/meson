@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, InitVar
-import sys, os, subprocess
+import os, subprocess
 import argparse
 import asyncio
 import fnmatch
@@ -61,16 +61,22 @@ if T.TYPE_CHECKING:
 
 ALL_TYPES_STRING = ', '.join(WrapType)
 
-if sys.version_info >= (3, 14):
-    tarfile.TarFile.extraction_filter = staticmethod(tarfile.fully_trusted_filter)
-
 def read_archive_files(path: Path, base_path: Path) -> T.Set[Path]:
     if path.suffix == '.zip':
         with zipfile.ZipFile(path, 'r') as zip_archive:
             archive_files = {base_path / i.filename for i in zip_archive.infolist()}
     else:
         with tarfile.open(path) as tar_archive: # [ignore encoding]
-            archive_files = {base_path / i.name for i in tar_archive}
+            archive_files = set()
+            for i in tar_archive:
+                if i.type == tarfile.LNKTYPE:
+                    raise MesonException(f'Archive contained a hardlink {i.name}.')
+                if i.type == tarfile.SYMTYPE:
+                    archive_files.add(base_path / i.name)
+                else:
+                    if '..' in Path(i.name).parts:
+                        raise MesonException(f'Archive {path} entry has .. in file name: {i.name}.')
+                    archive_files.add(base_path / i.name)
     return archive_files
 
 class Logger:

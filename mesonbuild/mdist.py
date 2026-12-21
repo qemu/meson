@@ -24,7 +24,8 @@ from pathlib import Path
 from mesonbuild.environment import Environment
 from mesonbuild.tooldetect import detect_ninja
 from mesonbuild.mesonlib import (GIT, MesonException, RealPathAction, SimpleABC, get_meson_command, quiet_git,
-                                 windows_proof_rmtree, setup_vsenv, determine_worker_count, unwrap_err)
+                                 windows_proof_rmtree, setup_vsenv, determine_worker_count, unwrap_err,
+                                 filter_kwargs_for_archive)
 from .options import OptionKey
 from mesonbuild.msetup import add_arguments as msetup_argparse
 from mesonbuild.wrap import wrap
@@ -41,9 +42,6 @@ archive_extension = {'bztar': '.tar.bz2',
                      'gztar': '.tar.gz',
                      'xztar': '.tar.xz',
                      'zip': '.zip'}
-
-if sys.version_info >= (3, 14):
-    tarfile.TarFile.extraction_filter = staticmethod(tarfile.fully_trusted_filter)
 
 # Note: when adding arguments, please also add them to the completion
 # scripts in $MESONSRC/data/shell-completions/
@@ -193,7 +191,8 @@ class GitDist(Dist):
             subprocess.check_call(cmd, cwd=src, stdout=f)
             f.seek(0)
             t = tarfile.open(fileobj=f) # [ignore encoding]
-            t.extractall(path=distdir)
+            t.extractall(path=distdir,
+                         **filter_kwargs_for_archive('dummy.tar'))
 
     def process_git_project(self, src_root: str, distdir: str) -> None:
         if self.have_dirty_index():
@@ -339,7 +338,9 @@ def check_dist(packagename: str, _meson_command: ImmutableListProtocol[str], ext
         os.mkdir(p)
     ninja = unwrap_err(detect_ninja(), 'Ninja is required but could not be found')
     ninja_args = ninja + [f'-j{num_processes}']
-    shutil.unpack_archive(packagename, unpackdir)
+    shutil.unpack_archive(packagename,
+                          unpackdir,
+                          **filter_kwargs_for_archive(packagename))
     unpacked_files = glob(os.path.join(unpackdir, '*'))
     assert len(unpacked_files) == 1
     unpacked_src_dir = unpacked_files[0]

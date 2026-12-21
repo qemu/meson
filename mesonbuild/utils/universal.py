@@ -181,6 +181,7 @@ __all__ = [
     'windows_proof_rm',
     'windows_proof_rmtree',
     'is_lib_filename',
+    'filter_kwargs_for_archive',
 ]
 
 SubProject = T.NewType('SubProject', str)
@@ -2877,3 +2878,15 @@ LIB_FILE_REGEX = re.compile(r'([\/\\]|\A)lib.*\.so(\.[0-9]+)?(\.[0-9]+)?(\.[0-9]
 def is_lib_filename(filename: str) -> bool:
     return filename.endswith(LIB_FILE_SUFFIXES) or \
         re.search(LIB_FILE_REGEX, filename) is not None
+
+def filter_kwargs_for_archive(archive_file: T.Union[str, Path]) -> T.Dict[str, T.Any]:
+    if isinstance(archive_file, str):
+        is_zipfile = archive_file.lower().endswith('.zip')
+    else:
+        is_zipfile = archive_file.suffix.lower() == '.zip'
+    if is_zipfile:
+        # Zip file extraction errors out if the "filter" kwarg is specified.
+        return {}
+    import tarfile
+    efilter = staticmethod(tarfile.fully_trusted_filter) if sys.version_info >= (3, 14) else None
+    return {'filter':  efilter}

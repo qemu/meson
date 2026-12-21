@@ -33,7 +33,7 @@ from . import WrapMode
 from .. import coredata
 from ..mesonlib import (
     as_posix, DirectoryLock, DirectoryLockAction, quiet_git, GIT, ProgressBar, MesonException,
-    windows_proof_rmtree, Popen_safe, SubProject,
+    windows_proof_rmtree, Popen_safe, SubProject, filter_kwargs_for_archive
 )
 from ..interpreterbase import FeatureNew
 from .. import mesonlib
@@ -56,10 +56,6 @@ except ImportError:
 
 REQ_TIMEOUT = 30.0
 WHITELIST_SUBDOMAIN = 'wrapdb.mesonbuild.com'
-
-if sys.version_info >= (3, 14):
-    import tarfile
-    tarfile.TarFile.extraction_filter = staticmethod(tarfile.fully_trusted_filter)
 
 @lru_cache(maxsize=None)
 def patch_command() -> T.Optional[str]:
@@ -727,7 +723,9 @@ class Resolver:
             os.mkdir(self.dirname)
             extract_dir = self.dirname
         try:
-            shutil.unpack_archive(path, extract_dir)
+            shutil.unpack_archive(path,
+                                  extract_dir,
+                                  **filter_kwargs_for_archive(path))
         except OSError as e:
             raise WrapException(f'failed to unpack archive with error: {str(e)}') from e
 
@@ -982,10 +980,14 @@ class Resolver:
         if 'patch_filename' in self.wrap.values:
             path = self._get_file_internal('patch', packagename)
             try:
-                shutil.unpack_archive(path, self.subdir_root)
+                shutil.unpack_archive(path,
+                                      self.subdir_root,
+                                      **filter_kwargs_for_archive(path))
             except Exception:
                 with tempfile.TemporaryDirectory() as workdir:
-                    shutil.unpack_archive(path, workdir)
+                    shutil.unpack_archive(path,
+                                          workdir,
+                                          **filter_kwargs_for_archive(path))
                     self.copy_tree(workdir, self.subdir_root)
         elif 'patch_directory' in self.wrap.values:
             patch_dir = self.wrap.values['patch_directory']
